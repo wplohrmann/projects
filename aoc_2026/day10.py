@@ -1,5 +1,5 @@
 import numpy as np
-from itertools import count, permutations
+from itertools import count
 from scipy.optimize import linear_sum_assignment
 
 with open ("day10.txt") as f:
