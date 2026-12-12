@@ -110,8 +110,8 @@ def get_cost(grid, grid_id):
         for next_move in ["R", "L", "D", "U"]:
             new_final_path, new_rows, new_cols = do_move(next_move, current_rows, current_cols, grid, final_path)
             new_key = get_key(new_rows, new_cols)
-            new_score = to_consider.score((final_path, current_rows, current_cols))
-            if new_key in visited and visited[new_key] < new_score:
+            new_score = len(new_final_path)#to_consider.score((final_path, current_rows, current_cols))
+            if new_key in visited and visited[new_key] <= new_score:
                 continue
             visited[new_key] = new_score
             to_consider.insert((new_final_path, new_rows, new_cols))
