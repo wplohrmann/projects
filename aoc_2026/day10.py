@@ -3,6 +3,7 @@ from copy import deepcopy
 import numpy as np
 from itertools import count
 from scipy.optimize import linear_sum_assignment
+np.set_printoptions(linewidth=200)
 
 with open ("day10.txt") as f:
     lines = f.readlines()
@@ -61,7 +62,7 @@ class PriorityQueue:
         self.vals = []
         self.scores = []
         self.common_distance_map = common_distance_map
-    def insert(self, key, value):
+    def insert(self, value):
         score = self.score(value)
         i = bisect_left(self.scores, score)
         self.vals.insert(i, value)
@@ -72,11 +73,7 @@ class PriorityQueue:
         return value
     def score(self, value):
         final_path, current_rows, current_cols = value
-        distances_to_goal = self.common_distance_map[current_rows, current_cols]
-        biggest = 0
-        for i in range(len(distances_to_goal)):
-            if distances_to_goal[i] > biggest:
-                biggest = distances_to_goal[i]
+        biggest = self.common_distance_map[current_rows, current_cols].max()
         return len(final_path) + biggest
 
 def get_cost(grid, grid_id):
@@ -98,25 +95,30 @@ def get_cost(grid, grid_id):
         cost_1 += int(distances[i, j])
 
     goal = get_key(s_rows, s_cols)
-    start = get_key(r_rows, r_cols)
     to_consider = PriorityQueue(common_distance_map)
-    to_consider.insert(start, ("", r_rows, r_cols))
+    to_consider.insert(("", r_rows, r_cols))
     optimum = None
     visited = {}
+    least = np.inf
     while len(to_consider.vals) > 0:
         final_path, current_rows, current_cols = to_consider.pop()
+        maybe_least = common_distance_map[current_rows, current_cols].max()
+        if maybe_least < least:
+            print(maybe_least)
+            least = maybe_least
 
         for next_move in ["R", "L", "D", "U"]:
             new_final_path, new_rows, new_cols = do_move(next_move, current_rows, current_cols, grid, final_path)
             new_key = get_key(new_rows, new_cols)
-            if new_key not in visited: # This state visited before with a final path at most as long as the current one since we always search from the shortest path
-                visited[new_key] = new_final_path
-                to_consider.insert(new_key, (new_final_path, new_rows, new_cols))
-                if new_key == goal:
-                    print(new_final_path)
+            new_score = to_consider.score((final_path, current_rows, current_cols))
+            if new_key in visited and visited[new_key] < new_score:
+                continue
+            visited[new_key] = new_score
+            to_consider.insert((new_final_path, new_rows, new_cols))
+            if new_key == goal:
+                if optimum is None or len(new_final_path) < optimum:
                     optimum = len(new_final_path)
-                    break
-        if optimum is not None:
+        if optimum is not None and to_consider.scores[0] >= optimum:
             break
     assert optimum is not None
     return cost_1, optimum
