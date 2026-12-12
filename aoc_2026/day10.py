@@ -36,35 +36,39 @@ def display(grid, current_rows, current_cols):
     for row in grid:
         print("".join(row))
 
-def do_move(move: str, correct_paths: list[str], current_rows: np.ndarray, current_cols: np.ndarray, grid: np.ndarray, final_path: str, do_display=False):
+def do_move(move: str, current_rows: np.ndarray, current_cols: np.ndarray, grid: np.ndarray, final_path: str, correct_paths: list[str], do_display=False):
     final_path = final_path + move
-    new_remaining_paths = []
     current_rows = current_rows.copy()
     current_cols = current_cols.copy()
-    for i, x in enumerate(correct_paths):
+    new_correct_paths = []
+    for i in range(len(current_cols)):
         current_row = current_rows[i]
         current_col = current_cols[i]
         direction = char_to_direction[move]
-        can_move = True
-        if len(x) > 0 and x[0] == move:
-            new_remaining_paths.append(x[1:])
-        else:
-            if grid[current_row+direction[0], current_col+direction[1]] != "#":
-                new_remaining_paths.append(opposites[move] + x)
+        optimal_path = correct_paths[i]
+        if grid[current_row+direction[0], current_col+direction[1]] != "#":
+            if len(optimal_path) > 0 and move == optimal_path[0]:
+                new_correct_paths.append(correct_paths[i][1:])
             else:
-                can_move = False
-                new_remaining_paths.append(x)
-        if can_move:
+                new_correct_paths.append(optimal_path)
             current_rows[i] += direction[0]
             current_cols[i] += direction[1]
+        else:
+            new_correct_paths.append(optimal_path)
     if do_display:
         print()
         print("Move:", move)
         display(grid, current_rows, current_cols)
         print()
-    return new_remaining_paths, final_path, current_rows, current_cols
+    return final_path, current_rows, current_cols, new_correct_paths
 
-def get_cost(grid):
+def get_key(rows, cols):
+    return frozenset([(i, j) for i, j in zip(rows, cols)])
+
+def reverse_path(path):
+    return "".join([opposites[c] for c in path[::-1]])
+
+def get_cost(grid, grid_id):
     s_rows, s_cols = np.where(grid == "S")
     r_rows, r_cols = np.where(grid == "@")
     n_robots = len(r_rows)
@@ -82,26 +86,29 @@ def get_cost(grid):
         correct_paths.append(paths[i, j])
         cost_1 += int(distances[i, j])
 
-    final_path = ""
-
-    to_consider = {",".join(correct_paths): (correct_paths, r_rows, r_cols, final_path)}
+    goal = get_key(s_rows, s_cols)
+    start = get_key(r_rows, r_cols)
+    to_consider = {
+            start: ("", r_rows, r_cols, correct_paths),
+    }
     optimum = None
-    visited = set()
+    visited = {}
+    def score(k):
+        final_path, current_rows, current_cols, correct_paths = to_consider[k]
+        return len(final_path) + max([len(p) for p in correct_paths])
     while len(to_consider) > 0:
-        min_key = min(list(to_consider.keys()), key=lambda k: len(to_consider[k][-1]))
-        correct_paths, current_rows, current_cols, final_path = to_consider[min_key]
+        min_key = min(list(to_consider.keys()), key=score)
+        final_path, current_rows, current_cols, correct_paths = to_consider[min_key]
         del to_consider[min_key]
 
-        next_chars = [x[0] for x in correct_paths if len(x) > 0]
-        possibilities = set(next_chars)
-
-        for next_move in ["U", "D", "L", "R"]:
-            new_correct_paths, new_final_path, new_rows, new_cols = do_move(next_move, correct_paths, current_rows, current_cols, grid, final_path)
-            new_key = ",".join(new_correct_paths)
+        for next_move in ["R", "L", "D", "U"]:
+            new_final_path, new_rows, new_cols, new_correct_paths = do_move(next_move, current_rows, current_cols, grid, final_path, correct_paths)
+            new_key = get_key(new_rows, new_cols)
             if new_key not in visited: # This state visited before with a final path at most as long as the current one since we always search from the shortest path
-                visited.add(new_key)
-                to_consider[new_key] = new_correct_paths, new_rows, new_cols, new_final_path
-                if all(len(p) == 0 for p in new_correct_paths):
+                visited[new_key] = new_final_path
+                to_consider[new_key] = new_final_path, new_rows, new_cols, new_correct_paths
+                if new_key == goal:
+                    print(new_final_path)
                     optimum = len(new_final_path)
                     break
         if optimum is not None:
@@ -139,8 +146,8 @@ def get_distance(s_row, s_col, r_row, r_col, grid):
 cost_1 = 1
 cost_2 = 1
 print("Per grid costs:")
-for grid in grids:
-    costs = get_cost(grid)
+for grid_id, grid in enumerate(grids):
+    costs = get_cost(grid, grid_id)
     print(costs)
     cost_1 *= costs[0]
     cost_2 *= costs[1]
