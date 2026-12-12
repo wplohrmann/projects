@@ -1,3 +1,4 @@
+from bisect import bisect_left
 from copy import deepcopy
 import numpy as np
 from itertools import count
@@ -55,13 +56,35 @@ def get_key(rows, cols):
 def reverse_path(path):
     return "".join([opposites[c] for c in path[::-1]])
 
+class PriorityQueue:
+    def __init__(self, common_distance_map):
+        self.vals = []
+        self.scores = []
+        self.common_distance_map = common_distance_map
+    def insert(self, key, value):
+        score = self.score(value)
+        i = bisect_left(self.scores, score)
+        self.vals.insert(i, value)
+        self.scores.insert(i, score)
+    def pop(self):
+        value = self.vals.pop(0)
+        self.scores.pop(0)
+        return value
+    def score(self, value):
+        final_path, current_rows, current_cols = value
+        distances_to_goal = self.common_distance_map[current_rows, current_cols]
+        biggest = 0
+        for i in range(len(distances_to_goal)):
+            if distances_to_goal[i] > biggest:
+                biggest = distances_to_goal[i]
+        return len(final_path) + biggest
+
 def get_cost(grid, grid_id):
     s_rows, s_cols = np.where(grid == "S")
     r_rows, r_cols = np.where(grid == "@")
     n_robots = len(r_rows)
     assert n_robots == len(s_rows) # Same robots and shelters
     distances = np.zeros((n_robots, n_robots))
-    paths = {}
     common_distance_map = np.ones(grid.shape) * np.inf
     for i, s_row, s_col in zip(count(), s_rows, s_cols):
         distance_map = get_distance(s_row, s_col, grid)
@@ -76,26 +99,19 @@ def get_cost(grid, grid_id):
 
     goal = get_key(s_rows, s_cols)
     start = get_key(r_rows, r_cols)
-    to_consider = {
-            start: ("", r_rows, r_cols),
-    }
+    to_consider = PriorityQueue(common_distance_map)
+    to_consider.insert(start, ("", r_rows, r_cols))
     optimum = None
     visited = {}
-    def score(k):
-        final_path, current_rows, current_cols = to_consider[k]
-        distances_to_goal = common_distance_map[current_rows, current_cols]
-        return len(final_path) + distances_to_goal.max()
-    while len(to_consider) > 0:
-        min_key = min(list(to_consider.keys()), key=score)
-        final_path, current_rows, current_cols = to_consider[min_key]
-        del to_consider[min_key]
+    while len(to_consider.vals) > 0:
+        final_path, current_rows, current_cols = to_consider.pop()
 
         for next_move in ["R", "L", "D", "U"]:
             new_final_path, new_rows, new_cols = do_move(next_move, current_rows, current_cols, grid, final_path)
             new_key = get_key(new_rows, new_cols)
             if new_key not in visited: # This state visited before with a final path at most as long as the current one since we always search from the shortest path
                 visited[new_key] = new_final_path
-                to_consider[new_key] = new_final_path, new_rows, new_cols
+                to_consider.insert(new_key, (new_final_path, new_rows, new_cols))
                 if new_key == goal:
                     print(new_final_path)
                     optimum = len(new_final_path)
